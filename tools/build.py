@@ -1,29 +1,50 @@
 #!/usr/bin/env python3
 """Rebuilds every page, the blog posts, sitemap.xml, robots.txt and manifest.json.
 All changeable values live in js/config.js. Run on a computer: python3 tools/build.py"""
-import re, json, os
+import re, json, os, datetime
 R = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); os.chdir(R)
 cfg = open('js/config.js').read()
 g = lambda k: re.search(k + r':\s*"([^"]*)"', cfg).group(1)
 D, VER, GH, APK, MINA, DEV = g('domain').rstrip('/'), g('version'), g('github'), g('apkUrl'), g('minAndroid'), g('developerSite')
 NAV = [('index','Home'),('features','Features'),('tour','App Tour'),('download','Download'),('premium','Premium'),('blog','Blog'),('about','About')]
-SW = {"@context":"https://schema.org","@type":"SoftwareApplication","name":"FocusLock","operatingSystem":"Android","applicationCategory":"ProductivityApplication","softwareVersion":VER,"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"},"url":D+"/"}
-BTN = lambda t='Download FocusLock', c='': f'<a class="btn {c}" data-apk href="{APK}">{t}</a>'
+NUM = lambda k: int(re.search(k + r':\s*(\d+)', cfg).group(1))
+SIZE_MB = f"{NUM('apkSizeBytes')/1048576:.1f} MB"
+TODAY = datetime.date.today().isoformat()
+FULL = lambda u: u if u.startswith('http') else D + u
+EMAIL = g('contactEmail')
+DATE_NICE = datetime.date.fromisoformat(g('releaseDate')).strftime('%B %-d, %Y')
+CFGV = {'version':'v'+VER,'build':str(NUM('build')),'size':SIZE_MB,'date':DATE_NICE,'android':MINA,'sha':g('sha256'),'year':str(datetime.date.today().year),'email':EMAIL or '[CONFIG NEEDED: contact email in js/config.js]'}
+OGW, OGH = 1376, 768
+SW = {"@type":"SoftwareApplication","name":"FocusLock","description":"Android app that limits distracting apps, locks them when time is up and lets you unlock only on purpose.","operatingSystem":"Android 7.0+","applicationCategory":"ProductivityApplication","softwareVersion":VER,"fileSize":SIZE_MB,"downloadUrl":FULL(APK),"installUrl":D+"/download.html","url":D+"/","image":D+"/assets/images/ogimg.jpg","screenshot":[D+f"/assets/screenshots/{n}.webp" for n in ('home','apps','focus','block','stats')],"author":{"@type":"Person","name":"Zihad","url":DEV},"offers":{"@type":"Offer","price":"0","priceCurrency":"USD"}}
+ORG = {"@type":"Organization","@id":D+"/#org","name":"FocusLock","url":D+"/","logo":{"@type":"ImageObject","url":D+"/assets/icons/icon-512.png","width":512,"height":512},"founder":{"@type":"Person","name":"Zihad","url":DEV},"sameAs":[GH]}
+WEB = {"@type":"WebSite","@id":D+"/#website","url":D+"/","name":"FocusLock","publisher":{"@id":D+"/#org"},"inLanguage":"en"}
+PN = {'features':'Features','tour':'App Tour','download':'Download','premium':'Premium','blog':'Blog','about':'About','faq':'FAQ','privacy':'Privacy policy','terms':'Terms'}
+def premium_ld():
+    pl = re.findall(r'\{icon:"[^"]*",name:"([^"]*)",days:(\d+),price:"\$?([^"]*)"', cfg)
+    return {"@type":"WebPage","name":"FocusLock Premium","url":D+"/premium.html","mainEntity":{"@type":"Product","name":"FocusLock Premium","description":"Removes advertisements from the FocusLock Android app.","image":D+"/assets/images/ogimg.jpg","brand":{"@type":"Brand","name":"FocusLock"},"offers":[{"@type":"Offer","name":f"{n} ({d} days)","price":p,"priceCurrency":"USD","availability":"https://schema.org/InStock","url":D+"/premium.html"} for n,d,p in pl]}}
+def crumbs_html(items, base=''):
+    li = ''.join((f'<li><a href="{base}{p or "index.html"}">{n}</a></li>' if i < len(items)-1 else f'<li aria-current="page">{n}</li>') for i,(n,p) in enumerate(items))
+    return f'<nav class="crumbs w" aria-label="Breadcrumb"><ol>{li}</ol></nav>'
+BTN = lambda t='Download FocusLock', c='': f'<a class="btn {c}" data-apk href="{APK}" download="FocusLock.apk">{t}</a>'
 
-def head(t, d, path, ld, base='', typ='website'):
-    u = f'{D}/{path}'; im = f'{D}/assets/images/ogimg.jpg'
+def head(t, d, path, ld, base='', typ='website', crumbs=None, extra=''):
+    u = f'{D}/{path}'; im = f'{D}/assets/images/ogimg.jpg'; ialt = 'FocusLock: set limits, lock distractions, stay focused'
+    g_ = [ORG, WEB]
+    if isinstance(ld, dict): g_.append({k:v for k,v in ld.items() if k != '@context'})
+    if crumbs: g_.append({"@type":"BreadcrumbList","itemListElement":[{"@type":"ListItem","position":i+1,"name":n,"item":D+'/'+p} for i,(n,p) in enumerate(crumbs)]})
+    graph = json.dumps({"@context":"https://schema.org","@graph":g_}, ensure_ascii=False, separators=(',',':'))
     return f'''<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>{t}</title><meta name="description" content="{d}"><link rel="canonical" href="{u}"><meta name="theme-color" content="#070b12">
-<meta property="og:type" content="{typ}"><meta property="og:site_name" content="FocusLock"><meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:url" content="{u}"><meta property="og:image" content="{im}">
-<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{t}"><meta name="twitter:description" content="{d}"><meta name="twitter:image" content="{im}">
+<title>{t}</title><meta name="description" content="{d}"><link rel="canonical" href="{u}"><meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1"><meta name="author" content="Zihad"><meta name="theme-color" content="#070b12"><meta name="color-scheme" content="dark">
+<meta property="og:type" content="{typ}"><meta property="og:site_name" content="FocusLock"><meta property="og:locale" content="en_US"><meta property="og:title" content="{t}"><meta property="og:description" content="{d}"><meta property="og:url" content="{u}"><meta property="og:image" content="{im}"><meta property="og:image:width" content="{OGW}"><meta property="og:image:height" content="{OGH}"><meta property="og:image:alt" content="{ialt}">{extra}
+<meta name="twitter:card" content="summary_large_image"><meta name="twitter:title" content="{t}"><meta name="twitter:description" content="{d}"><meta name="twitter:image" content="{im}"><meta name="twitter:image:alt" content="{ialt}">
 <link rel="icon" href="{base}favicon/favicon.ico" sizes="any"><link rel="icon" type="image/png" href="{base}favicon/favicon-32.png"><link rel="apple-touch-icon" href="{base}favicon/apple-touch-icon.png"><link rel="manifest" href="{base}manifest.json">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=Figtree:wght@400;600&display=swap">
-<link rel="stylesheet" href="{base}css/style.css"><script type="application/ld+json">{json.dumps(ld)}</script></head>'''
+<link rel="stylesheet" href="{base}css/style.css"><script type="application/ld+json">{graph}</script></head>'''
 def header(cur, base=''):
     li = ''.join(f'<li><a href="{base}{k}.html"{" aria-current=page" if k==cur else ""}>{n}</a></li>' for k,n in NAV)
-    return f'''<body data-base="{base}"><header><div class="w nav"><a class="logo" href="{base}index.html"><img src="{base}assets/icons/icon-192.png" width="32" height="32" alt="">FocusLock</a>
-<nav aria-label="Main"><ul id="menu">{li}</ul></nav><a class="btn sm" data-apk href="{APK}">Download</a><button id="mb" aria-expanded="false" aria-controls="menu" aria-label="Menu">☰</button></div></header><main>'''
+    return f'''<body data-base="{base}"><a class="skip" href="#main">Skip to content</a><header><div class="w nav"><a class="logo" href="{base}index.html"><img src="{base}assets/icons/icon-192.png" width="32" height="32" alt="">FocusLock</a>
+<nav aria-label="Main"><ul id="menu">{li}</ul></nav><a class="btn sm" data-apk href="{APK}" download="FocusLock.apk">Download</a><button id="mb" aria-expanded="false" aria-controls="menu" aria-label="Menu">☰</button></div></header><main id="main" tabindex="-1">'''
 def footer(base='', blog=False):
     L = lambda p,n: f'<a href="{base}{p}.html">{n}</a>'
     return f'''</main><footer><div class="w fg"><div><h3>FocusLock</h3><p>Set limits for distracting apps, lock them when time is up, and unlock only on purpose. Made for Android.</p></div>
@@ -35,7 +56,7 @@ def footer(base='', blog=False):
 
 # ---------- building blocks ----------
 def phone(name, alt, base='', lazy=True):
-    return f'<div class="phone"><img src="{base}assets/screenshots/{name}.webp" width="520" height="1040" alt="{alt}"{" loading=lazy" if lazy else ""} onerror="this.parentNode.hidden=true"></div>'
+    return f'<div class="phone"><img src="{base}assets/screenshots/{name}.webp" width="520" height="1040" alt="{alt}"{" loading=lazy decoding=async" if lazy else " fetchpriority=high"} onerror="this.parentNode.hidden=true"></div>'
 def shot(name, cap, alt):
     return f'<figure class="shot">{phone(name, alt)}<figcaption>{cap}</figcaption></figure>'
 card = lambda h, p, i='': f'<div class="card">{f"<div class=ic>{i}</div>" if i else ""}<h3>{h}</h3><p>{p}</p></div>'
@@ -45,7 +66,11 @@ def row(eyebrow, h, body, phones, rev=False):
     return f'<section><div class="w split{" rev" if rev else ""}"><div class="prose">{head2(eyebrow,h)}{body}</div><div class="duo">{phones}</div></div></section>'
 CTA = f'<section><div class="w"><div class="cta"><h2>Take back your time</h2><p>Free for Android. No account needed.</p><div class="row c">{BTN()}<a class="btn g" href="tour.html">Take the app tour</a></div></div></div></section>'
 def page(name, t, d, body, ld=None, blog=False):
-    open(f'{name}.html','w').write(head(t,d,f'{name}.html' if name!='index' else '',ld or SW)+header(name)+body+footer('',blog))
+    path = f'{name}.html' if name != 'index' else ''
+    if ld is None:
+        ld = SW if name in ('index','download') else {"@type":"WebPage","name":t,"description":d,"url":f'{D}/{path}',"isPartOf":{"@id":D+"/#website"}}
+    cr = None if name == 'index' else [('Home',''),(PN[name],path)]
+    open(f'{name}.html','w').write(head(t,d,path,ld,'','website',cr)+header(name)+(crumbs_html(cr) if cr else '')+body+footer('',blog))
 def faq_ld(items): return {"@context":"https://schema.org","@type":"FAQPage","mainEntity":[{"@type":"Question","name":q,"acceptedAnswer":{"@type":"Answer","text":re.sub('<[^>]+>','',a)}} for q,a in items]}
 
 FAQ = [
@@ -109,7 +134,7 @@ page('tour','FocusLock App Tour: see every screen','A step-by-step tour of Focus
 PERMS = [("Usage access","Measures how long each app is used.","Required"),("Accessibility service","Detects which app is open so the block screen can appear. It is not used to read messages or passwords.","Required"),("Display over other apps","Shows the block screen on top of a limited app.","Required"),("Notifications","Limit warnings and focus alerts.","Recommended"),("Do Not Disturb access","Quiets notifications during Focus mode.","Optional"),("Internet","Ads in the free version and Premium payment checks.","Needed for ads and payments")]
 perm_table = '<div class="tw"><table class="tbl"><thead><tr><th>Permission</th><th>Why it is needed</th><th>Status</th></tr></thead><tbody>' + ''.join(f'<tr><td><b>{a}</b></td><td>{b}</td><td>{c}</td></tr>' for a,b,c in PERMS) + '</tbody></table></div>'
 page('download','Download FocusLock for Android (APK)','Download the latest FocusLock APK for Android. Version, size, checksum, requirements, install and update steps, permissions and help.',f'''
-<section><div class="w hero"><div><p class="eyebrow">Download</p><h1>Download FocusLock for Android</h1><p class="lead">Free. Get the APK, install it, and set your first limit in a minute.</p><div class="row"><a class="btn" data-apk href="{APK}">Download APK <span data-cfg="size"></span></a></div><p class="note">Download not starting? <a data-apk href="{APK}">Open the direct link</a>.</p></div><div class="grid two"><div class="card"><small>Version</small><h3><span data-cfg="version"></span> (build <span data-cfg="build"></span>)</h3></div><div class="card"><small>Size</small><h3 data-cfg="size"></h3></div><div class="card"><small>Released</small><h3 data-cfg="date"></h3></div><div class="card"><small>Requires</small><h3 data-cfg="android"></h3></div></div></div></section>
+<section><div class="w hero"><div><p class="eyebrow">Download</p><h1>Download FocusLock for Android</h1><p class="lead">Free. Get the APK, install it, and set your first limit in a minute.</p><div class="row"><a class="btn" data-apk href="{APK}" download="FocusLock.apk">Download APK <span data-cfg="size"></span></a></div><p class="note">Download not starting? <a data-apk href="{APK}" download="FocusLock.apk">Open the direct link</a>.</p></div><div class="grid two"><div class="card"><small>Version</small><h3><span data-cfg="version"></span> (build <span data-cfg="build"></span>)</h3></div><div class="card"><small>Size</small><h3 data-cfg="size"></h3></div><div class="card"><small>Released</small><h3 data-cfg="date"></h3></div><div class="card"><small>Requires</small><h3 data-cfg="android"></h3></div></div></div></section>
 <section><div class="w prose">{head2('Install','Install in four steps')}<ol class="steps"><li><span>Tap Download APK. If your browser warns that this type of file can be harmful, choose to keep it.</span></li><li><span>Open the file. If asked, allow your browser or file manager to install unknown apps.</span></li><li><span>Install and open FocusLock.</span></li><li><span>Grant the permissions below when the app asks.</span></li></ol>
 {head2('Update','Updating')}<p>Download the newest APK from this page and install it over the old version.</p>
 {head2('Verify','Check the file (optional)')}<p>The SHA-256 checksum of this APK is below. Compare it with a checksum tool if you want to confirm the file is unchanged.</p><div class="card"><code id="sha" data-cfg="sha"></code><div class="row"><button class="btn g sm" type="button" data-copy="#sha">Copy checksum</button></div></div></div></section>
@@ -123,10 +148,10 @@ page('premium','FocusLock Premium: remove ads','FocusLock Premium removes ads fo
 <section><div class="w">{head2('Benefits','What you get')}<div class="grid">{card('No advertisements','All ads are removed while Premium is active.','🚫')}{card('A cleaner experience','Fewer things on screen.','✨')}{card('Distraction-free','Ads are the last thing a focus app should show.','🎯')}</div></div></section>
 <section><div class="w prose">{head2('Free vs Premium','What changes')}<div class="tw"><table class="tbl"><thead><tr><th></th><th>Free</th><th>Premium</th></tr></thead><tbody><tr><td>App limits and locking</td><td>✓</td><td>✓</td></tr><tr><td>Focus mode</td><td>✓</td><td>✓</td></tr><tr><td>Unlock challenges</td><td>✓</td><td>✓</td></tr><tr><td>Usage tracking and stats</td><td>✓</td><td>✓</td></tr><tr><td>Themes and languages</td><td>✓</td><td>✓</td></tr><tr><td><b>Advertisements</b></td><td>Shown</td><td><b>Removed</b></td></tr></tbody></table></div></div></section>
 <section><div class="w prose">{head2('Payment','How payment works','Payment is made with USDT through Binance Pay. Everything happens inside the app.')}<ol class="steps"><li><span><b>Choose a plan</b> in FocusLock.</span></li><li><span><b>Complete the Binance payment</b> for the exact amount shown.</span></li><li><span><b>Submit the transaction ID</b> in the app.</span></li><li><span>The payment is <b>verified</b>.</span></li><li><span>Premium is <b>activated</b>.</span></li></ol><p>This website never asks for payment details, keys or wallet credentials.</p>
-{head2('FAQ','Premium questions')}{det('Does Premium add features?','No. Premium removes ads.')}{det('Which currency do I pay in?','USDT, through Binance Pay.')}{det('What happens when Premium ends?','The app is free again and ads come back.')}{det('My verification failed. What now?','Check the amount, the currency and the recipient, wait for Binance to finish the payment, then try again.')}{det('Can I get a refund?','See the refund section in the <a href="terms.html">terms</a>.')}</div></section>{CTA}''',{"@context":"https://schema.org","@type":"WebPage","name":"FocusLock Premium"})
+{head2('FAQ','Premium questions')}{det('Does Premium add features?','No. Premium removes ads.')}{det('Which currency do I pay in?','USDT, through Binance Pay.')}{det('What happens when Premium ends?','The app is free again and ads come back.')}{det('My verification failed. What now?','Check the amount, the currency and the recipient, wait for Binance to finish the payment, then try again.')}{det('Can I get a refund?','See the refund section in the <a href="terms.html">terms</a>.')}</div></section>{CTA}''',premium_ld())
 
 page('blog','FocusLock Blog: focus and screen time tips','Articles about reducing screen time, building focus habits and getting more from FocusLock.','''
-<section><div class="w"><p class="eyebrow">Blog</p><h1>Focus and screen time</h1><p class="lead">Short, practical reads.</p><label for="q" class="meta">Search articles</label><input id="q" type="search" placeholder="Search"><div class="pills" id="cats" role="group" aria-label="Categories"></div><div class="grid" id="list"></div><div class="row"><button class="btn g" id="more" type="button" hidden>Load more</button></div></div></section>'''+CTA,{"@context":"https://schema.org","@type":"Blog","name":"FocusLock Blog","url":D+"/blog.html"},True)
+<section><div class="w"><p class="eyebrow">Blog</p><h1>Focus and screen time</h1><p class="lead">Short, practical reads.</p><label for="q" class="meta">Search articles</label><input id="q" type="search" placeholder="Search" autocomplete="off" enterkeyhint="search"><div class="pills" id="cats" role="group" aria-label="Categories"></div><p class="meta" id="count" aria-live="polite"></p><h2 class="sr">Articles</h2><div class="grid" id="list"></div><div class="row"><button class="btn g" id="more" type="button" hidden>Load more</button></div></div></section>'''+CTA,{"@context":"https://schema.org","@type":"Blog","name":"FocusLock Blog","url":D+"/blog.html"},True)
 
 page('about','About FocusLock','FocusLock is a privacy-first Android app that helps you control distracting apps and build better digital habits. Learn why it exists and how it works.',f'''
 <section><div class="w prose"><p class="eyebrow">About</p><h1>About FocusLock</h1><p class="lead">FocusLock is an Android app that puts a simple barrier between you and distracting apps.</p>
@@ -178,37 +203,65 @@ P = lambda *x: ''.join(x)
 POSTS = [
 ('reduce-screen-time','7 simple ways to reduce screen time','Practical steps to spend less time on distracting apps, and how app limits can help.','Habits','2026-09-20','bg-aurora',
  '<p>Most of us do not plan to lose an hour to a feed. It just happens. These steps make that harder.</p><h2>1. Pick the apps that cost you most</h2><p>Check your usage and choose the two or three apps that eat the most time. Start there.</p><h2>2. Set a daily limit per app</h2><p>A limit turns a vague wish into a number. In FocusLock you set a daily limit for each app you choose.</p><h2>3. Add friction</h2><p>When the limit is reached, make opening the app slower. See <a href="why-unlocking-should-take-effort.html">why unlocking should take effort</a>.</p><h2>4. Protect blocks of deep work</h2><p>Plan focus sessions. Read <a href="run-a-deep-focus-session.html">how to run a deep focus session</a>.</p><h2>5. Track it weekly</h2><p>Look at your trend once a week. Small drops add up.</p><h2>6. Keep emergencies easy</h2><p>Real needs should never be blocked. FocusLock never blocks calls and has daily emergency bypasses.</p><h2>7. Be kind to yourself</h2><p>Some days you will go over. Reset and try again tomorrow.</p>'),
-('why-unlocking-should-take-effort','Why unlocking an app should take a little effort','A short pause between the urge and the app is often enough to change your mind.','Focus','2026-09-22','bg-cyber',
+('why-unlocking-should-take-effort','Why unlocking an app should take effort','A short pause between the urge and the app is often enough to change your mind.','Focus','2026-09-22','bg-cyber',
  '<p>Impulse opens are fast. A small barrier slows them down enough for you to ask: do I really want this?</p><h2>Make the pause useful</h2><p>FocusLock offers four unlock challenges: a math question, a 30-second patience countdown, typing a sentence exactly, or your own PIN. You choose which ones are on.</p><h2>Keep real emergencies easy</h2><p>FocusLock never blocks calls or emergency functions, and it has daily emergency bypasses for urgent needs.</p><p>Next: <a href="reduce-screen-time.html">7 ways to reduce screen time</a>.</p>'),
 ('run-a-deep-focus-session','How to run a deep focus session','A simple routine for 15 minutes to 2 hours of work without distractions.','Productivity','2026-09-24','bg-ocean',
  '<p>Deep work needs a clear start, a clear end, and fewer interruptions in between.</p><h2>Before you start</h2><p>Pick one task and one duration. FocusLock Focus mode lets you choose from 15 minutes to 2 hours.</p><h2>During the session</h2><p>Distracting apps stay blocked until the timer ends. With your permission, FocusLock can also use Do Not Disturb to quiet notifications.</p><h2>After</h2><p>Take a real break away from the screen, then plan the next one. See also <a href="reduce-screen-time.html">reduce screen time</a>.</p>'),
 ('how-app-limits-work-on-android','How app limits work on Android','What happens behind the scenes when an app limit is reached, and why FocusLock asks for certain permissions.','Android','2026-09-26','bg-sakura',
  '<p>An app limit has three jobs: measure time, notice the app, and show a block screen.</p><h2>1. Measuring time</h2><p>Android shares app usage with apps that you allow. In FocusLock this is called Usage access.</p><h2>2. Noticing the app</h2><p>The Accessibility service tells FocusLock which app is in front. FocusLock uses it only for that.</p><h2>3. Showing the block screen</h2><p>With permission to display over other apps, FocusLock covers the limited app.</p><p>See every permission on the <a href="../privacy.html">privacy page</a>, or follow <a href="set-your-first-limit-in-focuslock.html">the first-limit guide</a>.</p>'),
-('avoid-endless-scrolling','How to avoid endless scrolling','Feeds have no end on purpose. Here is how to add one yourself.','Habits','2026-09-28','bg-cyber',
+('avoid-endless-scrolling','How to avoid endless scrolling','Feeds have no end on purpose. Learn simple ways to add your own stopping point and scroll less without thinking about it.','Habits','2026-09-28','bg-cyber',
  '<p>A feed never says "that is all". You have to say it.</p><h2>Decide the stop before you start</h2><p>Choose a time or a number of posts before you open the app.</p><h2>Use a limit as your stop</h2><p>A daily limit ends the session for you. See <a href="choosing-the-right-daily-limit.html">choosing the right daily limit</a>.</p><h2>Move the app out of reach</h2><p>Put it in a folder or off the home screen.</p><h2>Notice the habit</h2><p>If you open an app without deciding to, that is the habit to work on. A short challenge before unlocking helps you notice it.</p>'),
-('build-a-focused-android-setup','How to build a focused Android setup','A few settings that make your phone calmer.','Android','2026-09-30','bg-aurora',
+('build-a-focused-android-setup','How to build a focused Android setup','A few simple Android settings that make your phone calmer: a clean home screen, fewer notifications and app limits.','Android','2026-09-30','bg-aurora',
  '<h2>Clean the home screen</h2><p>Keep only the apps you use on purpose.</p><h2>Turn off notifications you do not need</h2><p>Keep calls and messages from people. Silence the rest.</p><h2>Add limits to the usual suspects</h2><p>Use <a href="set-your-first-limit-in-focuslock.html">FocusLock limits</a> for video, social and games.</p><h2>Use Focus mode for work</h2><p>See <a href="run-a-deep-focus-session.html">how to run a deep focus session</a>.</p>'),
 ('set-your-first-limit-in-focuslock','How to set your first limit in FocusLock','A step-by-step guide to installing FocusLock and setting your first app limit.','Tutorials','2026-10-01','bg-ocean',
  '<ol><li>Download FocusLock from the <a href="../download.html">download page</a> and install it.</li><li>Grant the permissions the app asks for: Usage access, Accessibility and Display over other apps.</li><li>Open the Apps tab and find an app you want to control.</li><li>Switch it on and set a daily limit.</li><li>Open Settings and choose the unlock challenges you want.</li></ol><p>That is it. When the limit is reached, a block screen appears. See the <a href="../tour.html">app tour</a> for every screen.</p>'),
-('choosing-the-right-daily-limit','Choosing the right daily limit','Too strict and you give up. Too loose and nothing changes.','Productivity','2026-10-02','bg-sakura',
+('choosing-the-right-daily-limit','Choosing the right daily limit','Too strict and you give up, too loose and nothing changes. How to pick a daily app limit that you can actually keep.','Productivity','2026-10-02','bg-sakura',
  '<h2>Start from your real number</h2><p>Look at how long you use the app today. Your first limit is a little less than that.</p><h2>Lower it in small steps</h2><p>Reduce the limit each week, not all at once.</p><h2>Use different limits for different apps</h2><p>An app you need for work gets a different limit than a game.</p><h2>Review the trend</h2><p>The Stats screen shows your daily trend. Adjust if you keep hitting the limit early.</p><p>Related: <a href="avoid-endless-scrolling.html">avoid endless scrolling</a>.</p>'),
-('using-streaks-to-stay-consistent','Using streaks to stay consistent','A streak is a simple way to keep a habit going.','Habits','2026-10-03','bg-cyber',
+('using-streaks-to-stay-consistent','Using streaks to stay consistent','A focus streak is a simple way to keep a habit going. See how FocusLock tracks streaks and milestones, and how to start small.','Habits','2026-10-03','bg-cyber',
  '<p>FocusLock tracks a focus streak: finish a focus session each day to grow it.</p><h2>Start small</h2><p>One 15-minute session counts as a start.</p><h2>Aim for the first milestones</h2><p>The app shows milestones at 3, 7, 14 and 30 days.</p><h2>If you miss a day</h2><p>Begin again. Consistency over time matters more than a perfect record.</p><p>Plan your sessions with <a href="run-a-deep-focus-session.html">this routine</a>.</p>'),
-('phone-free-mornings-and-evenings','Phone-free mornings and evenings','Small boundaries around the start and end of your day.','Digital Wellbeing','2026-10-04','bg-aurora',
+('phone-free-mornings-and-evenings','Phone-free mornings and evenings','Small phone boundaries for the start and end of your day, and how Focus mode and schedules can help you keep them.','Digital Wellbeing','2026-10-04','bg-aurora',
  '<p>This is general advice about habits, not medical advice.</p><h2>Mornings</h2><p>Wait before opening social apps. Start with something offline.</p><h2>Evenings</h2><p>Pick a time to put distracting apps away. Use a schedule or <a href="run-a-deep-focus-session.html">Focus mode</a> if it helps.</p><h2>Keep it realistic</h2><p>One boundary you keep beats five you do not. Also read <a href="reduce-screen-time.html">7 ways to reduce screen time</a>.</p>'),
 ]
 def post_page(p):
-    s,t,d,c,dt,im,body = p; path=f'posts/{s}.html'
-    ld={"@context":"https://schema.org","@type":"Article","headline":t,"description":d,"datePublished":dt,"image":f"{D}/assets/images/{im}.webp","author":{"@type":"Person","name":"Zihad"},"publisher":{"@type":"Organization","name":"FocusLock"},"mainEntityOfPage":f"{D}/{path}"}
+    s_,t,d,c,dt,im,body = p; path=f'posts/{s_}.html'; u=f'{D}/{path}'
+    words = len(re.sub('<[^>]+>',' ',body).split()); mins = max(1, round(words/200))
+    nice = datetime.date.fromisoformat(dt).strftime('%b %-d, %Y')
+    ld = {"@type":"Article","headline":t,"description":d,"datePublished":dt,"dateModified":dt,"image":[D+"/assets/images/ogimg.jpg"],"author":{"@type":"Person","name":"Zihad","url":DEV},"publisher":{"@id":D+"/#org"},"mainEntityOfPage":u,"articleSection":c,"wordCount":words,"inLanguage":"en"}
+    cr = [('Home',''),('Blog','blog.html'),(t,path)]
+    extra = f'<meta property="article:published_time" content="{dt}"><meta property="article:section" content="{c}">'
     cta = CTA.replace('href="tour.html"','href="../tour.html"')
-    return head(f'{t} | FocusLock Blog',d,path,ld,'../','article')+header('blog','../')+f'<article><section><div class="w prose"><p class="meta">{c} · {dt}</p><h1 style="font-size:clamp(2rem,5vw,3rem)">{t}</h1><img src="../assets/images/{im}.webp" alt="" width="540" height="300" style="width:100%;height:260px;object-fit:cover;border-radius:18px;margin:20px 0">{body}<p><a href="../blog.html">← All articles</a></p></div></section></article><section><div class="w"><h2>Related articles</h2><div class="grid" id="related"></div></div></section>'+cta+footer('../',True)
+    return head(f'{t} | FocusLock Blog',d,path,ld,'../','article',cr,extra)+header('blog','../')+crumbs_html(cr,'../')+f'<article><section><div class="w prose"><div class="ph"><p class="meta">{c} · <time datetime="{dt}">{nice}</time> · {mins} min read</p><h1 style="font-size:clamp(2rem,5vw,3rem)">{t}</h1></div><figure><img src="../assets/images/{im}.webp" alt="Cover image for {t}" width="540" height="300" style="width:100%;height:260px;object-fit:cover;border-radius:18px;margin:20px 0"></figure>{body}<p><a href="../blog.html">← All articles</a></p></div></section></article><section><div class="w"><h2>Related articles</h2><div class="grid" id="related"></div></div></section>'+cta+footer('../',True)
 os.makedirs('posts',exist_ok=True)
 for f in os.listdir('posts'):
     if f.endswith('.html'): os.remove('posts/'+f)
 for p in POSTS: open(f'posts/{p[0]}.html','w').write(post_page(p))
 json.dump([{"title":p[1],"slug":p[0],"description":p[2],"category":p[3],"date":p[4],"image":f"assets/images/{p[5]}.webp","url":f"posts/{p[0]}.html"} for p in POSTS],open('data/posts.json','w'),indent=2)
 urls=[''if k=='index' else k+'.html' for k,_ in NAV]+['faq.html','privacy.html','terms.html']+['posts/'+p[0]+'.html' for p in POSTS]
-open('sitemap.xml','w').write('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(f'<url><loc>{D}/{u}</loc></url>' for u in urls)+'</urlset>')
+smp = lambda u,m: f'<url><loc>{D}/{u}</loc><lastmod>{m}</lastmod></url>'
+open('sitemap.xml','w').write('<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">'+''.join(smp(u, next((p[4] for p in POSTS if 'posts/'+p[0]+'.html'==u), TODAY)) for u in urls)+'</urlset>')
 open('robots.txt','w').write(f'User-agent: *\nAllow: /\nSitemap: {D}/sitemap.xml\n')
 json.dump({"name":"FocusLock","short_name":"FocusLock","start_url":"/","display":"standalone","background_color":"#070b12","theme_color":"#070b12","icons":[{"src":"assets/icons/icon-192.png","sizes":"192x192","type":"image/png"},{"src":"assets/icons/icon-512.png","sizes":"512x512","type":"image/png"}]},open('manifest.json','w'),indent=2)
+
+# ---- bake config values, plans and post cards into the HTML so it works without JavaScript ----
+PL = re.findall(r'\{icon:"([^"]*)",name:"([^"]*)",days:(\d+),price:"([^"]*)"(,best:true)?', cfg)
+plans_html = ''.join(f'<div class="card plan{" best" if b_ else ""}"><div>{i_}</div><h3>{n_}</h3><p>{d_} days</p><div class="pr">{p_}</div>{"<small>Most popular</small>" if b_ else ""}</div>' for i_,n_,d_,p_,b_ in PL)
+SORTED = sorted(POSTS, key=lambda p: p[4], reverse=True)
+pc = lambda p,base: f'<a class="card post" href="{base}posts/{p[0]}.html"><img loading="lazy" decoding="async" width="540" height="150" src="{base}assets/images/{p[5]}.webp" alt=""><div><small>{p[3]} · {p[4]}</small><h3>{p[1]}</h3><p>{p[2]}</p></div></a>'
+import glob
+for f in glob.glob('*.html') + glob.glob('posts/*.html'):
+    base = '../' if f.startswith('posts/') else ''
+    h = open(f).read()
+    h = re.sub(r'(<(\w+)[^>]*data-cfg="(\w+)"[^>]*>)[^<]*(</\2>)', lambda m: m.group(1)+CFGV[m.group(3)]+m.group(4), h)
+    h = h.replace('<div class="grid" data-plans></div>', f'<div class="grid" data-plans>{plans_html}</div>')
+    if EMAIL: h = h.replace('<a data-mail href="#">', f'<a data-mail href="mailto:{EMAIL}">')
+    h = h.replace('<div class="grid" id="latest"></div>', '<div class="grid" id="latest">'+''.join(pc(p,base) for p in SORTED[:3])+'</div>')
+    h = h.replace('<div class="grid" id="list"></div>', '<div class="grid" id="list">'+''.join(pc(p,base) for p in SORTED[:6])+'</div>')
+    me = os.path.basename(f)
+    h = h.replace('<div class="grid" id="related"></div>', '<div class="grid" id="related">'+''.join(pc(p,base) for p in [x for x in SORTED if x[0]+'.html' != me][:2])+'</div>')
+    open(f,'w').write(h)
+# ---- SEO self-check ----
+for f in sorted(glob.glob('*.html') + glob.glob('posts/*.html')):
+    h = open(f).read(); t = re.search(r'<title>(.*?)</title>', h).group(1); d = re.search(r'name="description" content="(.*?)"', h).group(1)
+    n1 = len(re.findall(r'<h1[ >]', h))
+    if len(t) > 62 or not 70 <= len(d) <= 165 or n1 != 1: print('CHECK', f, 'title', len(t), 'desc', len(d), 'h1', n1)
 print('built',len(urls),'urls')
