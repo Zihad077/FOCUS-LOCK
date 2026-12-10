@@ -9,7 +9,7 @@
     "url": "posts/reduce-screen-time.html"
   },
   {
-    "title": "Why unlocking an app should take a little effort",
+    "title": "Why unlocking an app should take effort",
     "slug": "why-unlocking-should-take-effort",
     "description": "A short pause between the urge and the app is often enough to change your mind.",
     "category": "Focus",
@@ -38,7 +38,7 @@
   {
     "title": "How to avoid endless scrolling",
     "slug": "avoid-endless-scrolling",
-    "description": "Feeds have no end on purpose. Here is how to add one yourself.",
+    "description": "Feeds have no end on purpose. Learn simple ways to add your own stopping point and scroll less without thinking about it.",
     "category": "Habits",
     "date": "2026-09-28",
     "image": "assets/images/bg-cyber.webp",
@@ -47,7 +47,7 @@
   {
     "title": "How to build a focused Android setup",
     "slug": "build-a-focused-android-setup",
-    "description": "A few settings that make your phone calmer.",
+    "description": "A few simple Android settings that make your phone calmer: a clean home screen, fewer notifications and app limits.",
     "category": "Android",
     "date": "2026-09-30",
     "image": "assets/images/bg-aurora.webp",
@@ -65,7 +65,7 @@
   {
     "title": "Choosing the right daily limit",
     "slug": "choosing-the-right-daily-limit",
-    "description": "Too strict and you give up. Too loose and nothing changes.",
+    "description": "Too strict and you give up, too loose and nothing changes. How to pick a daily app limit that you can actually keep.",
     "category": "Productivity",
     "date": "2026-10-02",
     "image": "assets/images/bg-sakura.webp",
@@ -74,7 +74,7 @@
   {
     "title": "Using streaks to stay consistent",
     "slug": "using-streaks-to-stay-consistent",
-    "description": "A streak is a simple way to keep a habit going.",
+    "description": "A focus streak is a simple way to keep a habit going. See how FocusLock tracks streaks and milestones, and how to start small.",
     "category": "Habits",
     "date": "2026-10-03",
     "image": "assets/images/bg-cyber.webp",
@@ -83,7 +83,7 @@
   {
     "title": "Phone-free mornings and evenings",
     "slug": "phone-free-mornings-and-evenings",
-    "description": "Small boundaries around the start and end of your day.",
+    "description": "Small phone boundaries for the start and end of your day, and how Focus mode and schedules can help you keep them.",
     "category": "Digital Wellbeing",
     "date": "2026-10-04",
     "image": "assets/images/bg-aurora.webp",
